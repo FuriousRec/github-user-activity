@@ -136,8 +136,52 @@ public class Main {
                         String githubToken)
                         throws IOException, InterruptedException {
 
-                ObjectMapper jsonObjectMapper = new ObjectMapper();
                 List<JsonNode> githubEvents = new ArrayList<>();
+                boolean complete = false;
+                try {
+                        complete = loadActivityPages(githubHttpClient, firstResponse,
+                                        githubToken, githubEvents);
+                } catch (HttpTimeoutException exception) {
+                        System.out.println("Could not load activity: GitHub request timed out.");
+                } catch (IOException exception) {
+                        System.out.println("Could not load activity: could not process the GitHub response.");
+                } catch (IllegalArgumentException exception) {
+                        System.out.println("Could not load activity: " + exception.getMessage());
+                }
+                // InterruptedException deliberately propagates: cancellation must
+                // stop the run rather than render an apparently finished result.
+
+                if (githubEvents.isEmpty()) {
+                        if (complete) System.out.println("No recent public activity found.");
+                        return;
+                }
+
+                System.out.println(complete ? "Recent public activity is available."
+                                : "Partial recent public activity is available.");
+                System.out.println(
+                                (complete ? "Number of recent events: " : "Number of fetched events (incomplete): ")
+                                                + githubEvents.size());
+
+                for (JsonNode githubEvent : githubEvents) {
+                        String eventCreatedAt = githubEvent
+                                        .path("created_at")
+                                        .asText("Unknown time");
+                        String readableEventDescription =
+                                        GithubEventFormatter.format(githubEvent);
+
+                        System.out.println(
+                                        eventCreatedAt
+                                                        + " | "
+                                                        + readableEventDescription);
+                }
+        }
+
+        private static boolean loadActivityPages(
+                        HttpClient githubHttpClient,
+                        HttpResponse<String> firstResponse,
+                        String githubToken,
+                        List<JsonNode> githubEvents) throws IOException, InterruptedException {
+                ObjectMapper jsonObjectMapper = new ObjectMapper();
                 Set<String> seenEventIds = new HashSet<>();
                 Set<String> visitedPages = new HashSet<>();
                 HttpResponse<String> currentResponse = firstResponse;
@@ -154,18 +198,18 @@ public class Main {
                         } catch (IllegalArgumentException exception) {
                                 System.out.println(
                                                 "Could not load activity: GitHub returned an unexpected response.");
-                                return;
+                                return false;
                         }
 
                         String nextActivityUrl = GithubRequests.nextPage(
                                         currentResponse.headers());
                         if (nextActivityUrl == null) {
-                                break;
+                                return true;
                         }
                         if (!visitedPages.add(nextActivityUrl)) {
                                 System.out.println(
                                                 "Could not load activity: GitHub returned a pagination cycle.");
-                                return;
+                                return false;
                         }
 
                         HttpRequest nextRequest = GithubRequests.get(
@@ -180,7 +224,7 @@ public class Main {
                                 System.out.println(
                                                 "Could not load activity: GitHub rejected GITHUB_TOKEN. "
                                                                 + "Check or remove the environment variable.");
-                                return;
+                                return false;
                         }
                         if (GithubRequests.isRateLimited(
                                         currentResponse.statusCode(),
@@ -189,38 +233,17 @@ public class Main {
                                                 "Could not load activity: "
                                                                 + GithubRequests.rateLimitMessage(
                                                                                 currentResponse.headers()));
-                                return;
+                                return false;
                         }
                         if (currentResponse.statusCode() != 200) {
                                 System.out.println(
                                                 "Could not load activity. Status code: "
                                                                 + currentResponse.statusCode()
                                                                 + ".");
-                                return;
+                                return false;
                         }
                 }
 
-                if (githubEvents.isEmpty()) {
-                        System.out.println("No recent public activity found.");
-                        return;
-                }
-
-                System.out.println("Recent public activity is available.");
-                System.out.println(
-                                "Number of recent events: " + githubEvents.size());
-
-                for (JsonNode githubEvent : githubEvents) {
-                        String eventCreatedAt = githubEvent
-                                        .path("created_at")
-                                        .asText("Unknown time");
-                        String readableEventDescription =
-                                        GithubEventFormatter.format(githubEvent);
-
-                        System.out.println(
-                                        eventCreatedAt
-                                                        + " | "
-                                                        + readableEventDescription);
-                }
         }
 
         // ANCHOR: Display All GitHub Repositories

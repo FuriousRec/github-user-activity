@@ -120,3 +120,11 @@ true; without that evidence it stays “Closed”. Branch formatting removes onl
 the leading `refs/heads/` prefix and preserves the rest of the branch name.
 
 Payload reference: [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
+
+When a later activity page fails, already fetched events remain visible with
+`Number of fetched events (incomplete)` rather than a complete event total.
+The CLI reports the timeout, malformed response, HTTP failure or rejected
+pagination link, and retains deduplication across successful pages. A failed
+initial parse does not claim the user has no activity. Interruption cancels the
+run instead of rendering partial activity. Scripted HTTP tests cover these
+cases without network requests or real credentials.

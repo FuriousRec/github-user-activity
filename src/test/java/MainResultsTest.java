@@ -98,13 +98,89 @@ class MainResultsTest {
     }
 
     @Test
-    void activityPaginationFailureStillPropagatesAsAnActivityFailure() throws Exception {
-        ScriptedClient client = new ScriptedClient(reply("[]", Map.of()), new IOException("activity failed"));
-        String output = output(() -> assertThrows(IOException.class,
+    void activityTransportAndMalformedPagesRetainFetchedEvents() throws Exception {
+        for (Object failure : List.of(new IOException("connection reset"),
+                new HttpTimeoutException("timed out"), reply("not JSON", Map.of()),
+                reply("{}", Map.of()))) {
+            ScriptedClient client = new ScriptedClient(reply("[]", Map.of()), failure);
+            String output = output(() -> display(client, activity(next(EVENTS + "&page=2"))));
+            assertPartialActivity(output, 1);
+            assertTrue(output.contains("Could not load activity:"), output);
+            assertFalse(output.contains("Could not load repositories:"), output);
+            assertEquals(2, client.requests.size());
+        }
+    }
+
+    @Test
+    void activityHttpFailuresRetainFetchedEventsAndSpecificGuidance() throws Exception {
+        for (int status : new int[] {401, 403, 429, 500}) {
+            Map<String, List<String>> headers = status == 429
+                    ? Map.of("Retry-After", List.of("60")) : Map.of();
+            ScriptedClient client = new ScriptedClient(reply("[]", Map.of()),
+                    new Reply("{}", headers, status));
+            String output = output(() -> display(client, activity(next(EVENTS + "&page=2"))));
+            assertPartialActivity(output, 1);
+            if (status == 401) assertTrue(output.contains("GitHub rejected GITHUB_TOKEN"), output);
+            if (status == 429) assertTrue(output.contains("try again in 60 seconds"), output);
+            if (status == 403 || status == 500) {
+                assertTrue(output.contains("Status code: " + status), output);
+            }
+        }
+    }
+
+    @Test
+    void unsafeAndCyclicActivityLinksRetainEventsWithoutAnotherRequest() throws Exception {
+        for (String url : List.of("https://untrusted.example/", EVENTS)) {
+            ScriptedClient client = new ScriptedClient(reply("[]", Map.of()));
+            String output = output(() -> display(client, activity(next(url))));
+            assertPartialActivity(output, 1);
+            assertEquals(1, client.requests.size()); // repository request only
+            assertTrue(output.contains(url.equals(EVENTS) ? "pagination cycle"
+                    : "trusted https://api.github.com origin"), output);
+        }
+    }
+
+    @Test
+    void partialActivityPreservesDeduplicationAcrossSuccessfulPages() throws Exception {
+        ScriptedClient client = new ScriptedClient(reply("[]", Map.of()),
+                reply("[" + EVENT + ", {\"id\":\"2\",\"type\":\"WatchEvent\","
+                        + "\"repo\":{\"name\":\"example/second\"}}]", next(EVENTS + "&page=3")),
+                new IOException("third page failed"));
+        String output = output(() -> display(client, activity(next(EVENTS + "&page=2"))));
+        assertPartialActivity(output, 2);
+        assertEquals(1, output.split("Starred example/project", -1).length - 1);
+        assertTrue(output.contains("Starred example/second"), output);
+        assertEquals(3, client.requests.size());
+    }
+
+    @Test
+    void malformedInitialActivityDoesNotClaimThereAreNoEvents() throws Exception {
+        ScriptedClient client = new ScriptedClient(reply("[]", Map.of()));
+        String output = output(() -> display(client,
+                new Response(GithubRequests.get(EVENTS), "not JSON", Map.of(), 200)));
+        assertTrue(output.contains("Could not load activity:"), output);
+        assertFalse(output.contains("No recent public activity found."), output);
+        assertFalse(output.contains("Number of"), output);
+    }
+
+    @Test
+    void activityInterruptionPropagatesWithoutRenderingPartialResults() throws Exception {
+        ScriptedClient client = new ScriptedClient(reply("[]", Map.of()),
+                new InterruptedException("cancelled"));
+        String output = output(() -> assertThrows(InterruptedException.class,
                 () -> display(client, activity(next(EVENTS + "&page=2")))));
-        assertTrue(output.contains("No public repositories found."), output);
+        assertFalse(output.contains("Starred example/project"), output);
+        assertFalse(output.contains("Number of fetched events"), output);
+        assertEquals(2, client.requests.size());
+    }
+
+    private static void assertPartialActivity(String output, int count) {
+        assertTrue(output.contains("Partial recent public activity is available."), output);
+        assertTrue(output.contains("Number of fetched events (incomplete): " + count), output);
+        assertTrue(output.contains("Starred example/project"), output);
         assertFalse(output.contains("Number of recent events:"), output);
-        assertFalse(output.contains("Could not load repositories:"), output);
+        assertFalse(output.contains("No recent public activity found."), output);
+        assertFalse(output.contains("dummy-test-token"), output);
     }
 
     private static void display(ScriptedClient client, HttpResponse<String> activity) throws Exception {
@@ -117,7 +193,7 @@ class MainResultsTest {
     }
 
     private static HttpResponse<String> activity(Map<String, List<String>> headers) {
-        return new Response(GithubRequests.get(EVENTS), "[" + EVENT + "]", headers);
+        return new Response(GithubRequests.get(EVENTS), "[" + EVENT + "]", headers, 200);
     }
 
     private static Map<String, List<String>> next(String url) {
@@ -125,7 +201,7 @@ class MainResultsTest {
     }
 
     private static Reply reply(String body, Map<String, List<String>> headers) {
-        return new Reply(body, headers);
+        return new Reply(body, headers, 200);
     }
 
     private static String output(ThrowingAction action) throws Exception {
@@ -141,11 +217,10 @@ class MainResultsTest {
     }
 
     @FunctionalInterface private interface ThrowingAction { void run() throws Exception; }
-    private record Reply(String body, Map<String, List<String>> headers) { }
+    private record Reply(String body, Map<String, List<String>> headers, int status) { }
 
     private record Response(HttpRequest request, String body,
-            Map<String, List<String>> headerValues) implements HttpResponse<String> {
-        public int statusCode() { return 200; }
+            Map<String, List<String>> headerValues, int statusCode) implements HttpResponse<String> {
         public Optional<HttpResponse<String>> previousResponse() { return Optional.empty(); }
         public HttpHeaders headers() { return HttpHeaders.of(headerValues, (name, value) -> true); }
         public Optional<SSLSession> sslSession() { return Optional.empty(); }
@@ -168,7 +243,7 @@ class MainResultsTest {
             if (step instanceof IOException failure) throw failure;
             if (step instanceof InterruptedException failure) throw failure;
             Reply reply = (Reply) step;
-            return (HttpResponse<T>) new Response(request, reply.body(), reply.headers());
+            return (HttpResponse<T>) new Response(request, reply.body(), reply.headers(), reply.status());
         }
         public Optional<CookieHandler> cookieHandler() { return Optional.empty(); }
         public Optional<Duration> connectTimeout() { return Optional.empty(); }

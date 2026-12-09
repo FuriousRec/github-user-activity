@@ -97,6 +97,28 @@ public final class GithubRequestsChecks {
                 GithubRequests.rateLimitMessage(headers("Retry-After", "invalid")));
         equal("GitHub API rate limit reached. Please try again later.",
                 GithubRequests.rateLimitMessage(headers("Retry-After", "9".repeat(30))));
+        // A valid long is not necessarily a valid Instant epoch second.
+        long maximumEpoch = java.time.Instant.MAX.getEpochSecond();
+        for (String invalidReset : new String[] {Long.toString(maximumEpoch + 1),
+                Long.toString(Long.MAX_VALUE), "9".repeat(30), "-1", "not-a-number"}) {
+            equal("GitHub API rate limit reached. Please try again later.",
+                    GithubRequests.rateLimitMessage(headers("X-RateLimit-Reset", invalidReset)));
+        }
+        for (long validReset : new long[] {0, maximumEpoch - 1, maximumEpoch}) {
+            equal("GitHub API rate limit reached. Please try again after "
+                            + java.time.Instant.ofEpochSecond(validReset) + ".",
+                    GithubRequests.rateLimitMessage(headers("X-RateLimit-Reset", Long.toString(validReset))));
+        }
+        HttpHeaders retryBeforeInvalidReset = HttpHeaders.of(Map.of(
+                "Retry-After", List.of("60"),
+                "X-RateLimit-Reset", List.of(Long.toString(Long.MAX_VALUE))), (key, item) -> true);
+        equal("GitHub API rate limit reached. Please try again in 60 seconds.",
+                GithubRequests.rateLimitMessage(retryBeforeInvalidReset));
+        HttpHeaders dateBeforeInvalidReset = HttpHeaders.of(Map.of(
+                "Retry-After", List.of("Sun, 8 Nov 2026 20:15:00 GMT"),
+                "X-RateLimit-Reset", List.of(Long.toString(Long.MAX_VALUE))), (key, item) -> true);
+        equal("GitHub API rate limit reached. Please try again after 2026-11-08T20:15:00Z.",
+                GithubRequests.rateLimitMessage(dateBeforeInvalidReset));
         System.out.println("Passed " + checks + " offline checks.");
     }
 

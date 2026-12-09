@@ -129,6 +129,29 @@ class MainResultsTest {
     }
 
     @Test
+    void invalidResetTimestampCannotDiscardFetchedActivity() throws Exception {
+        Map<String, List<String>> invalidReset = Map.of(
+                "X-RateLimit-Remaining", List.of("0"),
+                "X-RateLimit-Reset", List.of(Long.toString(Long.MAX_VALUE)));
+        for (int status : new int[] {403, 429}) {
+            ScriptedClient repositoryFailure = new ScriptedClient(new Reply("{}", invalidReset, status));
+            String repositoryOutput = output(() -> display(repositoryFailure, activity(Map.of())));
+            assertTrue(repositoryOutput.contains("Could not load repositories:"), repositoryOutput);
+            assertTrue(repositoryOutput.contains("rate limit reached. Please try again later."), repositoryOutput);
+            assertActivity(repositoryOutput);
+            assertFalse(repositoryOutput.contains("dummy-test-token"), repositoryOutput);
+
+            ScriptedClient activityFailure = new ScriptedClient(reply("[]", Map.of()),
+                    new Reply("{}", invalidReset, status));
+            String activityOutput = output(() -> display(activityFailure, activity(next(EVENTS + "&page=2"))));
+            assertTrue(activityOutput.contains("Could not load activity:"), activityOutput);
+            assertTrue(activityOutput.contains("rate limit reached. Please try again later."), activityOutput);
+            assertPartialActivity(activityOutput, 1);
+            assertEquals(2, activityFailure.requests.size());
+        }
+    }
+
+    @Test
     void unsafeAndCyclicActivityLinksRetainEventsWithoutAnotherRequest() throws Exception {
         for (String url : List.of("https://untrusted.example/", EVENTS)) {
             ScriptedClient client = new ScriptedClient(reply("[]", Map.of()));

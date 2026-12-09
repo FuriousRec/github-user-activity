@@ -80,7 +80,9 @@ Repository pages are likewise deduplicated by stable repository ID, while entrie
 without IDs remain visible instead of being silently discarded.
 A `429` response is always treated as rate limiting. A `403` is treated as rate limiting only when GitHub reports exhausted quota or a retry delay, avoiding misleading advice for ordinary permission failures. Rate-limit responses include the server's retry delay or UTC reset time when GitHub
 provides it through numeric or RFC 1123 date-form `Retry-After`, or through
-`X-RateLimit-Reset`. The CLI reports this guidance
+`X-RateLimit-Reset`. Reset epoch seconds must also fit Java's timestamp range;
+malformed or out-of-range reset values fall back to generic retry guidance.
+Valid `Retry-After` values retain priority. The CLI reports this guidance
 but does not sleep or retry automatically. A timed-out request prints a friendly error.
 The timeout applies to each request, not the total duration of a paginated repository scan.
 Repository transport, JSON and pagination-link errors are reported for that section;

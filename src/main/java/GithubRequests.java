@@ -140,7 +140,10 @@ final class GithubRequests {
 
         Long resetEpochSeconds =
                 nonNegativeLong(headers.firstValue("X-RateLimit-Reset").orElse(null));
-        if (resetEpochSeconds != null) {
+        // Header integers may fit in long while exceeding Instant's range.
+        // Ignore unusable reset hints so diagnostics cannot crash the CLI.
+        if (resetEpochSeconds != null
+                && resetEpochSeconds <= Instant.MAX.getEpochSecond()) {
             return "GitHub API rate limit reached. Please try again after "
                     + Instant.ofEpochSecond(resetEpochSeconds) + ".";
         }

@@ -71,7 +71,9 @@ is trimmed. A syntactically valid name may still refer to a nonexistent user.
 
 Both activity and repository requests use the same headers, pinned GitHub API
 version, optional bearer token, and timeout policy. Pagination follows GitHub's
-`Link: rel="next"` response instead of guessing from page length. Activity requests
+`Link: rel="next"` response instead of guessing from page length. Link parameters
+may appear before or after `rel`, with quoted metadata or an unquoted relation;
+quoted commas and semicolons do not create extra relations. Activity requests
 ask for 100 events per page and deduplicate by GitHub event ID so a feed shift between
 page requests cannot produce repeated output. Every request and pagination link is
 restricted to the trusted `https://api.github.com` origin before an optional token

@@ -220,7 +220,7 @@ class MainResultsTest {
     }
 
     private static Map<String, List<String>> next(String url) {
-        return Map.of("Link", List.of("<" + url + ">; rel=\"next\""));
+        return Map.of("Link", List.of("<" + url + ">; type=application/json; rel=\"next\""));
     }
 
     private static Reply reply(String body, Map<String, List<String>> headers) {

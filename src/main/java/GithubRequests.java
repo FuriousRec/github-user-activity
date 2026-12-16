@@ -14,8 +14,12 @@ import java.util.regex.Pattern;
 final class GithubRequests {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
-    private static final Pattern LINK =
-            Pattern.compile("<([^>]+)>\\s*;\\s*rel=\\\"([^\\\"]+)\\\"");
+    private static final String PARAMETER_NAME = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+    private static final String PARAMETER_VALUE = "\"(?:[^\"\\\\]|\\\\.)*\"|[^\\s;,]+";
+    private static final Pattern PARAMETER = Pattern.compile(
+            "\\s*;\\s*(" + PARAMETER_NAME + ")\\s*=\\s*(" + PARAMETER_VALUE + ")");
+    private static final Pattern LINK = Pattern.compile(
+            "<([^>]+)>((?:" + PARAMETER.pattern() + ")*)");
 
     private GithubRequests() {}
 
@@ -75,9 +79,17 @@ final class GithubRequests {
         for (String header : headers.allValues("Link")) {
             Matcher links = LINK.matcher(header);
             while (links.find()) {
-                for (String relation : links.group(2).split("\\s+")) {
-                    if ("next".equals(relation)) {
-                        return githubApiUri(links.group(1)).toString();
+                Matcher parameters = PARAMETER.matcher(links.group(2));
+                while (parameters.find()) {
+                    if (!"rel".equalsIgnoreCase(parameters.group(1))) continue;
+                    String relations = parameters.group(2);
+                    if (relations.startsWith("\"")) {
+                        relations = relations.substring(1, relations.length() - 1);
+                    }
+                    for (String relation : relations.split("\\s+")) {
+                        if ("next".equals(relation)) {
+                            return githubApiUri(links.group(1)).toString();
+                        }
                     }
                 }
             }

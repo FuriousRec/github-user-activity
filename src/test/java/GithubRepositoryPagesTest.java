@@ -49,4 +49,17 @@ class GithubRepositoryPagesTest {
                 "GitHub repository response must be an array.",
                 exception.getMessage());
     }
+    @Test
+    void rejectsMalformedRecordsWithoutChangingSeenIds() throws Exception {
+        for (String malformed : List.of("null", "42", "true", "\"text\"", "[]")) {
+            Set<String> seen = new HashSet<>(Set.of("old"));
+            JsonNode page = mapper.readTree("[{\"id\":\"new\"}," + malformed + "]");
+            assertThrows(IllegalArgumentException.class,
+                    () -> GithubRepositoryPages.unique(page, seen));
+            assertEquals(Set.of("old"), seen);
+            assertEquals(1, GithubRepositoryPages.unique(
+                    mapper.readTree("[{\"id\":\"new\"}]"), seen).size());
+        }
+    }
+
 }

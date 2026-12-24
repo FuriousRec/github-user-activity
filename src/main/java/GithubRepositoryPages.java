@@ -14,6 +14,15 @@ final class GithubRepositoryPages {
         }
 
         List<JsonNode> uniqueRepositories = new ArrayList<>();
+        // Validate the whole page before mutating accumulated results or seen IDs.
+        // Otherwise a bad record could leave a partially accepted page behind.
+        for (JsonNode record : page) {
+            if (!record.isObject()) {
+                throw new IllegalArgumentException(
+                        "GitHub repository response must contain only objects.");
+            }
+        }
+
         for (JsonNode repository : page) {
             String repositoryId = repository.path("id").asText("");
             if (repositoryId.isBlank() || seenRepositoryIds.add(repositoryId)) {

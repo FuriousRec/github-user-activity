@@ -58,4 +58,21 @@ class GithubEventPagesTest {
                 "GitHub event response must be an array.",
                 exception.getMessage());
     }
+    @Test
+    void rejectsMalformedRecordsWithoutChangingAccumulatedEventsOrIds() throws Exception {
+        for (String malformed : List.of("null", "42", "true", "\"text\"", "[]")) {
+            JsonNode previous = mapper.readTree("{\"id\":\"old\"}");
+            List<JsonNode> events = new ArrayList<>(List.of(previous));
+            Set<String> seen = new HashSet<>(Set.of("old"));
+            JsonNode page = mapper.readTree("[{\"id\":\"new\"}," + malformed + "]");
+
+            assertThrows(IllegalArgumentException.class,
+                    () -> GithubEventPages.appendUnique(page, events, seen));
+            assertEquals(List.of(previous), events);
+            assertEquals(Set.of("old"), seen);
+            GithubEventPages.appendUnique(mapper.readTree("[{\"id\":\"new\"}]"), events, seen);
+            assertEquals(2, events.size(), "Rejected pages must not poison retry deduplication");
+        }
+    }
+
 }

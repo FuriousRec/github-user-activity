@@ -58,6 +58,19 @@ class MainResultsTest {
     }
 
     @Test
+    void invalidRepositoryRecordDoesNotLeakPageOrClaimCompleteTotal() throws Exception {
+        ScriptedClient client = new ScriptedClient(
+                reply("[{\"id\":10,\"name\":\"first-repo\"}]", next(REPOS + "?page=2")),
+                reply("[{\"id\":11,\"name\":\"rejected-repo\"},null]", Map.of()));
+        String output = output(() -> display(client, activity(Map.of())));
+        assertTrue(output.contains("- first-repo"), output);
+        assertTrue(output.contains("Could not load repositories:"), output);
+        assertFalse(output.contains("rejected-repo"), output);
+        assertFalse(output.contains("Total public repositories:"), output);
+        assertActivity(output);
+    }
+
+    @Test
     void untrustedRepositoryLinkIsNotRequestedAndActivityRemainsAvailable() throws Exception {
         ScriptedClient client = new ScriptedClient(
                 reply("[{\"id\":10,\"name\":\"first-repo\"}]", next("https://untrusted.example/")));
@@ -101,7 +114,7 @@ class MainResultsTest {
     void activityTransportAndMalformedPagesRetainFetchedEvents() throws Exception {
         for (Object failure : List.of(new IOException("connection reset"),
                 new HttpTimeoutException("timed out"), reply("not JSON", Map.of()),
-                reply("{}", Map.of()))) {
+                reply("{}", Map.of()), reply("[{\"id\":\"bad-page\"},null]", Map.of()))) {
             ScriptedClient client = new ScriptedClient(reply("[]", Map.of()), failure);
             String output = output(() -> display(client, activity(next(EVENTS + "&page=2"))));
             assertPartialActivity(output, 1);

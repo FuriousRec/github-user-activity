@@ -81,4 +81,29 @@ class GithubEventFormatterTest {
                 GithubEventFormatter.format(mapper.createObjectNode()));
         expect("Pushed commits to owner/project on branch Unknown branch", "PushEvent", "{}");
     }
+    @Test void formatsCreatedIssueComments() throws Exception {
+        expect("Commented on issue #12 in owner/project", "IssueCommentEvent",
+                "{\"action\":\"created\",\"issue\":{\"number\":12}}");
+    }
+
+    @Test void distinguishesPullRequestConversationComments() throws Exception {
+        expect("Commented on pull request #42 in owner/project", "IssueCommentEvent",
+                "{\"action\":\"created\",\"issue\":{\"number\":42,\"pull_request\":{}}}");
+        expect("Commented on issue #42 in owner/project", "IssueCommentEvent",
+                "{\"action\":\"created\",\"issue\":{\"number\":42,\"pull_request\":null}}");
+    }
+
+    @Test void formatsEditedAndDeletedComments() throws Exception {
+        expect("Edited comment on issue #12 in owner/project", "IssueCommentEvent",
+                "{\"action\":\"edited\",\"issue\":{\"number\":12}}");
+        expect("Deleted comment on pull request #42 in owner/project", "IssueCommentEvent",
+                "{\"action\":\"deleted\",\"issue\":{\"number\":42,\"pull_request\":{}}}");
+    }
+
+    @Test void commentFallbacksDoNotInventAnIssueNumber() throws Exception {
+        expect("Updated comment on issue in owner/project", "IssueCommentEvent", "{}");
+        expect("Updated comment on issue in owner/project", "IssueCommentEvent",
+                "{\"action\":\"future-action\",\"issue\":{\"number\":-1}}");
+    }
+
 }

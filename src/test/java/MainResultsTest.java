@@ -210,6 +210,19 @@ class MainResultsTest {
         assertEquals(2, client.requests.size());
     }
 
+    @Test
+    void rendersCommentActivityThroughTheCompleteOutputFlow() throws Exception {
+        ScriptedClient client = new ScriptedClient(reply("[]", Map.of()));
+        String comment = "[{\"id\":\"9\",\"type\":\"IssueCommentEvent\","
+                + "\"repo\":{\"name\":\"example/project\"},\"payload\":{\"action\":\"created\","
+                + "\"issue\":{\"number\":42,\"pull_request\":{}}}}]";
+        String output = output(() -> display(client,
+                new Response(GithubRequests.get(EVENTS), comment, Map.of(), 200)));
+        assertTrue(output.contains("Number of recent events: 1"), output);
+        assertTrue(output.contains("Commented on pull request #42 in example/project"), output);
+        assertFalse(output.contains("Performed IssueCommentEvent"), output);
+    }
+
     private static void assertPartialActivity(String output, int count) {
         assertTrue(output.contains("Partial recent public activity is available."), output);
         assertTrue(output.contains("Number of fetched events (incomplete): " + count), output);

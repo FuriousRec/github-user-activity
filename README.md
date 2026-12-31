@@ -8,7 +8,7 @@ This project was built as a backend/CLI practice project with Maven, Java's `Htt
 
 - Fetches all available recent public GitHub events for a username, following pagination and deduplicating by event ID
 - Lists public repositories using GitHub's server-provided pagination links and deduplicates shifted pages
-- Formats common event types like pushes, stars, forks, issues, pull requests, created refs, and deleted refs
+- Formats common event types like pushes, stars, forks, issues, pull requests, created refs, deleted refs, and issue/pull-request conversation comments
 - Handles missing users and distinguishes rate-limited responses from ordinary `403 Forbidden` errors
 - Validates usernames before making requests
 - Bounds each HTTP request to 30 seconds, with a 10-second connection timeout
@@ -132,3 +132,6 @@ pagination link, and retains deduplication across successful pages. A failed
 initial parse does not claim the user has no activity. Interruption cancels the
 run instead of rendering partial activity. Scripted HTTP tests cover these
 cases without network requests or real credentials.
+
+Comment activity distinguishes creation, editing and deletion, identifies issue or
+pull-request conversations, and includes the target number when available.

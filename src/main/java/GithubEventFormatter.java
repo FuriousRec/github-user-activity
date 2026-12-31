@@ -94,6 +94,23 @@ final class GithubEventFormatter {
                                                 + repositoryName;
                         }
 
+                        case "IssueCommentEvent" -> {
+                                String action = eventPayload.path("action").asText("");
+                                String description = switch (action) {
+                                        case "created" -> "Commented on ";
+                                        case "edited" -> "Edited comment on ";
+                                        case "deleted" -> "Deleted comment on ";
+                                        default -> "Updated comment on ";
+                                };
+                                JsonNode issue = eventPayload.path("issue");
+                                String target = issue.path("pull_request").isObject()
+                                                ? "pull request" : "issue";
+                                int number = issue.path("number").asInt();
+                                yield description + target
+                                                + (number > 0 ? " #" + number : "")
+                                                + " in " + repositoryName;
+                        }
+
                         case "PullRequestEvent" -> {
                                 String pullRequestAction = eventPayload
                                                 .path("action")
